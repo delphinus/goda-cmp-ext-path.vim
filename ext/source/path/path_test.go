@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -24,6 +25,15 @@ func TestInContext(t *testing.T) {
 		{"github.com/foo", false},
 		{"a/b", false},
 		{"word", false},
+		// Japanese puts no space around brackets and commas.
+		{"「~/.config", true},
+		{"設定は（./foo", true},
+		{"ほげ、/usr", true},
+		{"『$HOME/", true},
+		{"\u3000~/doc", true}, // an ideographic space
+		// A letter of any script does not end a word.
+		{"はい/いいえ", false},
+		{"設定は~/doc", false},
 	} {
 		if got := InContext(tc.input); got != tc.want {
 			t.Errorf("%q: got %v, want %v", tc.input, got, tc.want)
@@ -61,6 +71,27 @@ func TestGatherDotFiles(t *testing.T) {
 		if !slices.Equal(got, tc.want) || g.Incomplete != tc.incomplete {
 			t.Errorf("%q: got %v (incomplete %v), want %v (incomplete %v)",
 				tc.name, got, g.Incomplete, tc.want, tc.incomplete)
+		}
+	}
+}
+
+func TestForceCompletionPattern(t *testing.T) {
+	// goda-cmp anchors the pattern at the cursor.
+	re := regexp.MustCompile("(?:" + ForceCompletionPattern + ")$")
+	for _, tc := range []struct {
+		input string
+		want  bool
+	}{
+		{"/", true},
+		{"see ~/", true},
+		{`"./`, true},
+		{"「~/", true},
+		{"ほげ、/", true},
+		{"a/", false},
+		{"github.com/", false},
+	} {
+		if got := re.MatchString(tc.input); got != tc.want {
+			t.Errorf("%q: got %v, want %v", tc.input, got, tc.want)
 		}
 	}
 }

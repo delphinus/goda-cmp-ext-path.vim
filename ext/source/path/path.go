@@ -11,7 +11,11 @@
 //
 // It completes only when the word before the cursor starts with / ~/ ./ ../
 // $VAR/ or ${VAR}/ (a quote or a ( right before it is allowed). A word such
-// as github.com/foo is not a path. A relative path starts from the
+// as github.com/foo is not a path. Besides spaces, a punctuation mark other
+// than ASCII ends the word before it, since Japanese and Chinese put no space
+// around brackets and commas: 「~/.config」 and （./foo） are paths. Letters
+// of any script do not end a word, so the /いいえ of はい/いいえ is not a
+// path. A relative path starts from the
 // directory of the buffer (the default of blink.cmp). Dot files are offered
 // only when a dot is typed.
 package path
@@ -24,6 +28,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
 	"github.com/Shougo/goda.vim/sdk"
@@ -39,10 +45,11 @@ type Data struct {
 // ForceCompletionPattern is the source option (ForceCompletionPattern) that
 // starts the completion right after a / is typed. Gather decides whether the
 // word is really a path.
-const ForceCompletionPattern = `(?:^|[\s"'\x60(])(?:~|\.\.?|\$\{?\w+\}?)?/\S*`
+// Any character other than ASCII is allowed right before it, and Gather tells
+// a punctuation mark from a letter.
+const ForceCompletionPattern = `(?:^|[\s"'\x60(]|[^\x00-\x7f])(?:~|\.\.?|\$\{?\w+\}?)?/\S*`
 
 var (
-	token  = regexp.MustCompile(`\S*$`)
 	marker = regexp.MustCompile(`^(?:/|~/|\.\.?/|\$\w+/|\$\{\w+\}/)`)
 	envVar = regexp.MustCompile(`^\$\{?(\w+)\}?`)
 )
@@ -56,8 +63,7 @@ func (source) Name() string { return "path" }
 
 // typed returns the path before the cursor and the byte offset where it starts.
 func typed(input string) (string, int, bool) {
-	loc := token.FindStringIndex(input)
-	start := loc[0]
+	start := wordStart(input)
 	t := input[start:]
 	if t != "" && strings.ContainsRune(`"'`+"`(", rune(t[0])) {
 		t, start = t[1:], start+1
@@ -66,6 +72,20 @@ func typed(input string) (string, int, bool) {
 		return "", 0, false
 	}
 	return t, start, true
+}
+
+// wordStart returns the byte offset where the word before the cursor
+// starts: after the last space, or the last punctuation mark other than ASCII.
+func wordStart(input string) int {
+	i := len(input)
+	for i > 0 {
+		r, size := utf8.DecodeLastRuneInString(input[:i])
+		if unicode.IsSpace(r) || r > unicode.MaxASCII && unicode.IsPunct(r) {
+			break
+		}
+		i -= size
+	}
+	return i
 }
 
 // InContext reports whether the word before the cursor is a path, by the same

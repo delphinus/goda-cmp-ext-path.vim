@@ -19,6 +19,9 @@ candidate (`path.Data`), so that a UI can show them.
 - It completes only when the word before the cursor starts with `/`, `~/`,
   `./`, `../`, `$VAR/` or `${VAR}/`. A word such as `github.com/foo` is not a
   path.
+- A word ends at a space or at a punctuation mark other than ASCII, so a path
+  right after a Japanese bracket or comma (`「~/.config」`, `（./foo）`) is
+  completed. Letters of any script do not end a word.
 - A relative path starts from the directory of the buffer.
 - Dot files are offered only when a dot is typed.
 
